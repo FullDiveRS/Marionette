@@ -1,0 +1,171 @@
+{
+  "$comment": "MARIONETTE - ready-made 'tools' array for LLM function calling. Each function maps 1:1 to a Marionette network-bridge op. Feed this array as the `tools` parameter, then forward each tool call to the bridge as {\"op\": <function>, ...<args>}. rig.state gives the model world-space feedback so it can plan gestures.",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "rig_state",
+        "description": "Read the current world snapshot of the humanoid: all 56 bone positions/quaternions, active intents, hand shapes, IK chains. Use this to observe before acting.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "compact": { "type": "boolean", "description": "Round floats to 3 decimals to save tokens. Default true." }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "intent_run",
+        "description": "Run a high-level gesture. One of: wave, point, grab, reach, thumbsup, nod, shake, shrug, clap, jump, dance (loops), sit, stand, look, reset.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "enum": ["wave", "point", "grab", "reach", "thumbsup", "nod", "shake", "shrug", "clap", "jump", "dance", "sit", "stand", "look", "reset"] },
+            "target": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "World point in meters for point/reach/look: [x, y, z]. Character stands at origin facing +Z." },
+            "duration": { "type": "number", "description": "Override gesture duration in seconds." },
+            "side": { "type": "string", "enum": ["left", "right"], "description": "Which arm/hand to use. Default right." }
+          },
+          "required": ["name"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "intent_stop",
+        "description": "Stop one intent (or all if name is omitted). Needed to end looping intents like dance.",
+        "parameters": {
+          "type": "object",
+          "properties": { "name": { "type": "string" } }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "hand_set",
+        "description": "Set a hand to a named shape. Shapes: Open, Relaxed, Fist, Point, Peace, Pinch, Three, Four, Spread, Claw, Rock, Gun, ThumbsUp, OK, Grab, Count0..Count5.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "hand": { "type": "string", "enum": ["left", "right"] },
+            "shape": { "type": "string" },
+            "blend": { "type": "number", "description": "Blend time seconds. Default 0.25." }
+          },
+          "required": ["hand", "shape"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "hand_curl",
+        "description": "Drive one finger's curl directly (0 = straight, 1 = fully curled).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "hand": { "type": "string", "enum": ["left", "right"] },
+            "finger": { "type": "string", "enum": ["thumb", "index", "middle", "ring", "little"] },
+            "value": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["hand", "finger", "value"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ik_set",
+        "description": "Move a hand/foot to a world position with inverse kinematics. Chains: LeftHand, RightHand, LeftFoot, RightFoot. Elbows bend down-back and knees forward automatically.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "chain": { "type": "string", "enum": ["LeftHand", "RightHand", "LeftFoot", "RightFoot"] },
+            "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Target [x,y,z] meters. Arm reach ~0.5 m from the shoulder; targets beyond reach clamp to full extension." },
+            "rot": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "Optional wrist/ankle orientation [x,y,z,w]." },
+            "weight": { "type": "number", "description": "0..1 blend to target. Default 1." }
+          },
+          "required": ["chain", "pos"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ik_clear",
+        "description": "Release IK control. chain='all' releases every chain.",
+        "parameters": {
+          "type": "object",
+          "properties": { "chain": { "type": "string" } },
+          "required": ["chain"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "look_at",
+        "description": "Turn head and eyes toward a world point (clamped to natural neck limits).",
+        "parameters": {
+          "type": "object",
+          "properties": { "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } },
+          "required": ["pos"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "pose_play",
+        "description": "Blend the whole body into a named pose. Built-ins: T-Pose, Idle, Relaxed, Guard, Superman, Sit (plus any saved poses).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "blend": { "type": "number", "description": "Blend time seconds. Default 0.35." }
+          },
+          "required": ["name"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "bone_rotate",
+        "description": "Low-level: rotate a single bone around an axis. Bones use enum names like Hips, Spine, Chest, Neck, Head, Jaw, LeftEye, LeftShoulder, LeftLowerArm (=forearm), LeftHand, LeftIndex1..3, LeftUpperLeg, LeftFoot, and Right* mirrors. Local axes live in the bone's rest frame.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "bone": { "type": "string" },
+            "axis": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+            "angle": { "type": "number", "description": "Radians." },
+            "space": { "type": "string", "enum": ["local", "world"] }
+          },
+          "required": ["bone", "axis", "angle"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "bone_get",
+        "description": "Read one bone's world position/rotation and local delta. Accepts friendly names like 'left_forearm'.",
+        "parameters": {
+          "type": "object",
+          "properties": { "bone": { "type": "string" } },
+          "required": ["bone"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "rig_reset",
+        "description": "Return the whole figure to the T-pose and clear intents, IK, playback and hand shapes.",
+        "parameters": { "type": "object", "properties": {} }
+      }
+    }
+  ]
+}
